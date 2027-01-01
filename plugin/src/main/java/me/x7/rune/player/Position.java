@@ -1,8 +1,11 @@
 package me.x7.rune.player;
 
+import com.github.retrooper.packetevents.util.Vector3d;
+
 public class Position {
 
     public static final Position ZERO = new Position(0, 0, 0, 0, 0, false);
+    private static final double LIMIT = 3.2E7;
 
     public final double x;
     public final double y;
@@ -18,6 +21,18 @@ public class Position {
         this.yaw = yaw;
         this.pitch = pitch;
         this.onGround = onGround;
+    }
+
+    public static boolean isNumber(float yaw, float pitch) {
+        return Float.isFinite(yaw) && Float.isFinite(pitch);
+    }
+
+    public static boolean isNumber(Vector3d place) {
+        return Double.isFinite(place.x) && Double.isFinite(place.y) && Double.isFinite(place.z);
+    }
+
+    public static boolean isInWorld(Vector3d place) {
+        return Math.abs(place.x) < LIMIT && Math.abs(place.y) < LIMIT && Math.abs(place.z) < LIMIT;
     }
 
     public boolean isSamePlace(Position other) {

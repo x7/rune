@@ -15,7 +15,8 @@ public class Alerts {
     }
 
     public void onFlag(RunePlayer player, CheckInfo info, int level, String details) {
-        if(level % rune.settings().alertEvery != 0 || rune.messages().isEmpty("alert")) {
+        boolean isWanted = level % rune.settings().alertEvery == 0 && !rune.messages().isEmpty("alert");
+        if(!isWanted || !player.violations().startAlert(info)) {
             return;
         }
 

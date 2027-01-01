@@ -8,6 +8,8 @@ alerts:
   console: true
   # Only send every Xth alert of the same check, 1 sends all of them
   every: 1
+  # Wait at least this many seconds between two alerts of the same check for the same player
+  cooldown: 1
 
 violations:
   # The level of a check goes back to 0 after this many seconds without a new flag

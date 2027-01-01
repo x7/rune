@@ -7,6 +7,8 @@ import me.x7.rune.entity.Flags;
 
 public class Actions {
 
+    private static final int SLOTS = 9;
+
     private final Movement movement;
     private boolean sprinting;
     private boolean sneaking;
@@ -65,7 +67,15 @@ public class Actions {
         }
     }
 
+    public static boolean isSlot(int slot) {
+        return slot >= 0 && slot < SLOTS;
+    }
+
     public void setSlot(int slot) {
+        if(!isSlot(slot)) {
+            return;
+        }
+
         usingItem = usingItem && slot == this.slot;
         this.slot = slot;
     }

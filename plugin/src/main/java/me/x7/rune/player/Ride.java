@@ -43,7 +43,7 @@ public class Ride {
     }
 
     public void onSteer(Vector3d place, float yaw) {
-        if(isRiding()) {
+        if(isRiding() && Position.isInWorld(place)) {
             steered = true;
             steeredTo = place;
             steeredYaw = yaw;

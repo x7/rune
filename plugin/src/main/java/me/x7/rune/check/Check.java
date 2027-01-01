@@ -19,7 +19,7 @@ public abstract class Check {
     public void onMove(Move move) {
     }
 
-    public void onAttack(int entityId, TrackedEntity target) {
+    public void onAttack(PacketReceiveEvent event, int entityId, TrackedEntity target) {
     }
 
     public void onTick() {
@@ -33,6 +33,12 @@ public abstract class Check {
 
     protected boolean flag(String details) {
         return player.violations().flag(info, details);
+    }
+
+    protected void block(PacketReceiveEvent event, String details) {
+        if(flag(details)) {
+            event.setCancelled(true);
+        }
     }
 
     public CheckInfo getInfo() {

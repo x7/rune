@@ -58,7 +58,7 @@ final class ClientPackets {
 
         handlers.put(PacketType.Play.Client.ANIMATION, (player, event) -> player.actions().onSwing());
         handlers.put(PacketType.Play.Client.PUNCH, (player, event) -> player.actions().onSwing());
-        handlers.put(PacketType.Play.Client.ATTACK, (player, event) -> onAttack(player, new WrapperPlayClientAttack(event).getEntityId()));
+        handlers.put(PacketType.Play.Client.ATTACK, (player, event) -> onAttack(player, event, new WrapperPlayClientAttack(event).getEntityId()));
         handlers.put(PacketType.Play.Client.INTERACT_ENTITY, ClientPackets::onInteract);
 
         handlers.put(PacketType.Play.Client.PLUGIN_MESSAGE, (player, event) -> {
@@ -136,14 +136,14 @@ final class ClientPackets {
     private static void onInteract(RunePlayer player, PacketReceiveEvent event) {
         WrapperPlayClientInteractEntity packet = new WrapperPlayClientInteractEntity(event);
         if(packet.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-            onAttack(player, packet.getEntityId());
+            onAttack(player, event, packet.getEntityId());
         }
     }
 
-    private static void onAttack(RunePlayer player, int entityId) {
+    private static void onAttack(RunePlayer player, PacketReceiveEvent event, int entityId) {
         TrackedEntity target = player.entities().get(entityId);
         player.actions().onAttack();
-        player.eachCheck(check -> check.onAttack(entityId, target));
+        player.eachCheck(check -> check.onAttack(event, entityId, target));
     }
 
     private static void onMessage(RunePlayer player, String channel, byte[] data) {

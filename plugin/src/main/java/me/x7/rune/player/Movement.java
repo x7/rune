@@ -10,14 +10,13 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTe
 
 public class Movement {
 
-    private static final double LIMIT = 3.2E7;
-
     private final RunePlayer player;
     private final Teleports teleports;
     private Position position = Position.ZERO;
     private boolean hasCollided;
     private int tick;
     private int lastTeleport;
+    private float teleportPitch;
 
     Movement(RunePlayer player) {
         this.player = player;
@@ -27,9 +26,9 @@ public class Movement {
     public Move onFlying(WrapperPlayClientPlayerFlying packet) {
         player.ride().onTick();
         boolean hasPosition = packet.hasPositionChanged() && isUsable(packet.getLocation());
-        boolean hasRotation = packet.hasRotationChanged();
         Position from = position;
         Location sent = packet.getLocation();
+        boolean hasRotation = packet.hasRotationChanged() && Position.isNumber(sent.getYaw(), sent.getPitch());
         Position to = new Position(
                 hasPosition ? sent.getX() : from.x,
                 hasPosition ? sent.getY() : from.y,
@@ -60,7 +59,10 @@ public class Movement {
 
     private Move apply(Move move) {
         position = move.to;
-        lastTeleport = move.kind == Move.Kind.TELEPORT ? tick : lastTeleport;
+        if(move.kind == Move.Kind.TELEPORT) {
+            lastTeleport = tick;
+            teleportPitch = move.to.pitch;
+        }
 
         return move;
     }
@@ -70,11 +72,7 @@ public class Movement {
     }
 
     private boolean isUsable(Location place) {
-        return isInWorld(place) && (!player.ride().isRiding() || teleports.isWaiting());
-    }
-
-    private static boolean isInWorld(Location place) {
-        return Math.abs(place.getX()) < LIMIT && Math.abs(place.getY()) < LIMIT && Math.abs(place.getZ()) < LIMIT;
+        return Position.isInWorld(place.getPosition()) && (!player.ride().isRiding() || teleports.isWaiting());
     }
 
     private Move.Kind find(Position from, Position to, boolean isComplete) {
@@ -114,6 +112,10 @@ public class Movement {
 
     public Position getPosition() {
         return position;
+    }
+
+    public float getTeleportPitch() {
+        return teleportPitch;
     }
 
     public boolean hasCollided() {

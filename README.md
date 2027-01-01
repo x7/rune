@@ -1,6 +1,6 @@
 # Rune AntiCheat
 
-A packet based anticheat for Minecraft servers from 1.8.8 to 26.4.1. This is the base: it follows every player the way their own game sees things, but it has no checks yet, so it doesn't catch anyone.
+A packet based anticheat for Minecraft servers from 1.8.8 to 26.4.1. It follows every player the way their own game sees things. So far it only catches packets a real game can't send, checks for reach, fast clicking and movement are still to come.
 
 ## Supported
 
@@ -23,6 +23,17 @@ Put the jar into `plugins` and start the server. After a change in the config ty
 
 Players with `rune.bypass` are never flagged. Punishments are off until you turn them on.
 
+## Checks
+
+| Check | Catches | What happens |
+| --- | --- | --- |
+| `BadLook` | Looking further up or down than 90 degrees | Packet blocked |
+| `BadPosition` | Places that aren't numbers or are far outside the world | Packet blocked, player put back |
+| `BadSlot` | Picking a hotbar slot that doesn't exist | Packet blocked |
+| `SelfHit` | Players hitting themselves | Hit blocked |
+
+Staff see every one of them as an alert, at most once a second per check. Each check can be turned off in `checks.yml`.
+
 ## Building
 
 `mvn package` with JDK 21. The jar is `plugin/target/Rune-<version>.jar`.
@@ -38,7 +49,7 @@ Extend `Check`, override what you need and register it once with `Rune.register`
 | `onTick` | the player's game finished a tick |
 | `onReceive`, `onSend` | any packet comes in or goes out |
 
-`flag("details")` raises the level, sends the alert and does the setback. Everything in a check runs on the player's network thread, so don't touch the Bukkit world from there.
+`flag("details")` raises the level, sends the alert and does the setback. `block(event, "details")` does the same and stops the packet. Everything in a check runs on the player's network thread, so don't touch the Bukkit world from there.
 
 ## License
 

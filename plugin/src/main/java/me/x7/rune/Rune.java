@@ -5,6 +5,10 @@ import me.x7.rune.check.CheckInfo;
 import me.x7.rune.check.CheckRegistry;
 import me.x7.rune.check.Check;
 import me.x7.rune.check.Punishments;
+import me.x7.rune.check.packet.BadLook;
+import me.x7.rune.check.packet.BadPosition;
+import me.x7.rune.check.packet.BadSlot;
+import me.x7.rune.check.packet.SelfHit;
 import me.x7.rune.config.Folder;
 import me.x7.rune.config.Problems;
 import me.x7.rune.config.Settings;
@@ -33,6 +37,10 @@ public class Rune {
         this.folder = folder;
         this.tasks = tasks;
         checks = new CheckRegistry(folder);
+        checks.register(BadLook.INFO, BadLook::new);
+        checks.register(BadPosition.INFO, BadPosition::new);
+        checks.register(BadSlot.INFO, BadSlot::new);
+        checks.register(SelfHit.INFO, SelfHit::new);
     }
 
     public int load() {

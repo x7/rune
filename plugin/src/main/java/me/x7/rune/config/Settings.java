@@ -25,6 +25,7 @@ public class Settings {
     public final boolean alertsOnJoin;
     public final boolean consoleAlerts;
     public final int alertEvery;
+    public final long alertCooldown;
     public final long resetAfter;
     public final boolean setbacks;
     public final boolean bypassPermission;
@@ -37,6 +38,7 @@ public class Settings {
         alertsOnJoin = conf.flag("alerts.on-join", true);
         consoleAlerts = conf.flag("alerts.console", true);
         alertEvery = Math.max(1, conf.number("alerts.every", 1));
+        alertCooldown = TimeUnit.SECONDS.toNanos(conf.number("alerts.cooldown", 1));
         resetAfter = TimeUnit.SECONDS.toNanos(conf.number("violations.reset-after", 300));
         setbacks = conf.flag("setbacks", true);
         bypassPermission = conf.flag("bypass-permission", true);

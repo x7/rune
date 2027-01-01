@@ -24,6 +24,7 @@ public class Violations {
     private final Rune rune;
     private final RunePlayer player;
     private final Map<String, Level> levels = new ConcurrentHashMap<>();
+    private final Map<String, Long> alerted = new ConcurrentHashMap<>();
 
     public Violations(Rune rune, RunePlayer player) {
         this.rune = rune;
@@ -52,6 +53,18 @@ public class Violations {
         if(options.punish) {
             rune.punishments().onFlag(player, info, level);
         }
+
+        return true;
+    }
+
+    boolean startAlert(CheckInfo info) {
+        long now = System.nanoTime();
+        Long last = alerted.get(info.getName());
+        if(last != null && now - last < rune.settings().alertCooldown) {
+            return false;
+        }
+
+        alerted.put(info.getName(), now);
 
         return true;
     }
