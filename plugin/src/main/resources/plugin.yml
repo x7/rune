@@ -1,0 +1,30 @@
+name: Rune
+version: ${project.version}
+main: me.x7.rune.RunePlugin
+api-version: '1.13'
+folia-supported: true
+author: x7
+description: Packet based anticheat for 1.8 to 26.4
+softdepend: [ViaVersion, ViaBackwards, ViaRewind, ProtocolLib, ProtocolSupport, Geyser-Spigot, floodgate]
+commands:
+  rune:
+    description: Rune AntiCheat
+    permission: rune.command
+permissions:
+  rune.*:
+    default: false
+    children:
+      rune.command: true
+      rune.alerts: true
+      rune.info: true
+      rune.reload: true
+  rune.command:
+    default: op
+  rune.alerts:
+    default: op
+  rune.info:
+    default: op
+  rune.reload:
+    default: op
+  rune.bypass:
+    default: false

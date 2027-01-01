@@ -1,0 +1,134 @@
+package me.x7.rune.packet;
+
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityPositionSync;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMoveMinecart;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnLivingEntity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
+import me.x7.rune.entity.Flags;
+import me.x7.rune.entity.TrackedEntity;
+import me.x7.rune.player.RunePlayer;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+final class EntityPackets {
+
+    private EntityPackets() {
+    }
+
+    static void register(Map<PacketTypeCommon, BiConsumer<RunePlayer, PacketSendEvent>> handlers) {
+        handlers.put(PacketType.Play.Server.SPAWN_ENTITY, (player, event) -> {
+            WrapperPlayServerSpawnEntity packet = new WrapperPlayServerSpawnEntity(event);
+            spawn(player, packet.getEntityId(), packet.getUUID().orElse(null), packet.getEntityType(), packet.getPosition());
+        });
+        handlers.put(PacketType.Play.Server.SPAWN_LIVING_ENTITY, (player, event) -> {
+            WrapperPlayServerSpawnLivingEntity packet = new WrapperPlayServerSpawnLivingEntity(event);
+            spawn(player, packet.getEntityId(), packet.getEntityUUID(), packet.getEntityType(), packet.getPosition());
+            onData(player, packet.getEntityId(), packet.getEntityMetadata());
+        });
+        handlers.put(PacketType.Play.Server.SPAWN_PLAYER, (player, event) -> {
+            WrapperPlayServerSpawnPlayer packet = new WrapperPlayServerSpawnPlayer(event);
+            spawn(player, packet.getEntityId(), packet.getUUID(), EntityTypes.PLAYER, packet.getPosition());
+            onData(player, packet.getEntityId(), packet.getEntityMetadata());
+        });
+        handlers.put(PacketType.Play.Server.DESTROY_ENTITIES, EntityPackets::onDestroy);
+
+        handlers.put(PacketType.Play.Server.ENTITY_RELATIVE_MOVE, (player, event) -> {
+            WrapperPlayServerEntityRelativeMove packet = new WrapperPlayServerEntityRelativeMove(event);
+            change(player, packet.getEntityId(), entity -> entity.moveBy(packet.getDeltaX(), packet.getDeltaY(), packet.getDeltaZ()));
+        });
+        handlers.put(PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION, (player, event) -> {
+            WrapperPlayServerEntityRelativeMoveAndRotation packet = new WrapperPlayServerEntityRelativeMoveAndRotation(event);
+            change(player, packet.getEntityId(), entity -> entity.moveBy(packet.getDeltaX(), packet.getDeltaY(), packet.getDeltaZ()));
+        });
+        handlers.put(PacketType.Play.Server.ENTITY_TELEPORT, EntityPackets::onTeleport);
+        handlers.put(PacketType.Play.Server.ENTITY_POSITION_SYNC, (player, event) -> {
+            WrapperPlayServerEntityPositionSync packet = new WrapperPlayServerEntityPositionSync(event);
+            change(player, packet.getId(), entity -> entity.moveTo(packet.getPosition().getEndPosition()));
+        });
+        handlers.put(PacketType.Play.Server.MOVE_MINECART, EntityPackets::onMinecart);
+        handlers.put(PacketType.Play.Server.ENTITY_METADATA, (player, event) -> {
+            WrapperPlayServerEntityMetadata packet = new WrapperPlayServerEntityMetadata(event);
+            onData(player, packet.getEntityId(), packet.getEntityMetadata());
+        });
+    }
+
+    private static void spawn(RunePlayer player, int id, UUID uuid, EntityType type, Vector3d position) {
+        player.transactions().onArrival(() -> player.entities().add(new TrackedEntity(id, uuid, type, position)));
+    }
+
+    private static void change(RunePlayer player, int id, Consumer<TrackedEntity> task) {
+        player.transactions().onArrival(() -> player.entities().with(id, task));
+    }
+
+    private static void onDestroy(RunePlayer player, PacketSendEvent event) {
+        int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
+        player.transactions().onArrival(() -> {
+            for(int id : ids) {
+                player.entities().remove(id);
+                player.ride().leave(id);
+            }
+        });
+    }
+
+    private static void onTeleport(RunePlayer player, PacketSendEvent event) {
+        WrapperPlayServerEntityTeleport packet = new WrapperPlayServerEntityTeleport(event);
+        Vector3d target = packet.getPosition();
+        RelativeFlag flags = packet.getRelativeFlags() == null ? RelativeFlag.NONE : packet.getRelativeFlags();
+        change(player, packet.getEntityId(), entity -> {
+            Vector3d from = entity.getPosition();
+            entity.moveTo(new Vector3d(
+                    target.x + (flags.has(RelativeFlag.X) ? from.x : 0),
+                    target.y + (flags.has(RelativeFlag.Y) ? from.y : 0),
+                    target.z + (flags.has(RelativeFlag.Z) ? from.z : 0)
+            ));
+        });
+    }
+
+    private static void onMinecart(RunePlayer player, PacketSendEvent event) {
+        WrapperPlayServerMoveMinecart packet = new WrapperPlayServerMoveMinecart(event);
+        List<WrapperPlayServerMoveMinecart.MinecartStep> steps = packet.getLerpSteps();
+        if(!steps.isEmpty()) {
+            change(player, packet.getEntityId(), entity -> entity.moveTo(steps.get(steps.size() - 1).getPosition()));
+        }
+    }
+
+    private static void onData(RunePlayer player, int id, List<EntityData<?>> data) {
+        Flags flags = Flags.read(data);
+        if(id == player.getEntityId()) {
+            onOwnData(player, flags, Flags.readUsingItem(data));
+            return;
+        }
+
+        if(flags != null) {
+            change(player, id, entity -> entity.setFlags(flags));
+        }
+    }
+
+    private static void onOwnData(RunePlayer player, Flags flags, Boolean isUsingItem) {
+        if(flags != null) {
+            player.transactions().onArrival(() -> player.actions().onFlags(flags));
+        }
+
+        if(isUsingItem != null) {
+            player.transactions().onArrival(() -> player.actions().setUsingItem(isUsingItem));
+        }
+    }
+}

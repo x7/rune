@@ -1,0 +1,30 @@
+# Colours can be written as &c, &#ff5555 or MiniMessage like <red>.
+# Leave a text empty ("") to send nothing.
+
+prefix: "&8[&#8ab4f8Rune&8]&7 "
+
+alert: "{prefix}<hover:show_text:'&7{details}<br>&7Client: &f{version} ({brand})<br>&7Ping: &f{ping}ms<br><br>&7Click to teleport'><click:run_command:'/tp {player}'>&f{player} &7failed &#8ab4f8{check} &8(&7x{level}&8)</click></hover>"
+timeout-kick: "&cYour game stopped answering the server."
+
+commands:
+  no-permission: "{prefix}&cYou can't do that."
+  only-players: "{prefix}&cOnly players can use this."
+  not-found: "{prefix}&c{player} is not online."
+  not-tracked: "{prefix}&c{player} joined before Rune started. They are tracked after they rejoin."
+  alerts-on: "{prefix}Alerts are now &aon&7."
+  alerts-off: "{prefix}Alerts are now &coff&7."
+  reloaded: "{prefix}Everything was reloaded."
+  reloaded-problems: "{prefix}&eReloaded with {count} problems, the console shows them."
+  help:
+    - "{prefix}Version {version}"
+    - "&f/rune alerts &8- &7turn your alerts on or off"
+    - "&f/rune info <player> &8- &7client, ping and levels of a player"
+    - "&f/rune reload &8- &7load the config files again"
+  info:
+    - "{prefix}&f{player}"
+    - "&7Client: &f{version} ({brand}){bedrock}"
+    - "&7Ping: &f{ping}ms &8(&7{waiting} unanswered&8)"
+    - "&7Place: &f{position}"
+    - "&7Doing: &f{state}"
+    - "&7Loaded: &f{chunks} chunks, {entities} entities"
+    - "&7Levels: &f{levels}"

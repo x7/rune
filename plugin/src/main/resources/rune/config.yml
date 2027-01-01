@@ -1,0 +1,36 @@
+# Rune AntiCheat
+# Use /rune reload after changing something in here.
+
+alerts:
+  # Turn alerts on for everyone with rune.alerts when they join
+  on-join: true
+  # Write alerts to the console too
+  console: true
+  # Only send every Xth alert of the same check, 1 sends all of them
+  every: 1
+
+violations:
+  # The level of a check goes back to 0 after this many seconds without a new flag
+  reset-after: 300
+
+# Put players back to their last safe place when a check asks for it
+setbacks: true
+
+# Players with rune.bypass are never flagged
+bypass-permission: true
+
+# Kick players whose game stops answering the server for this many seconds, 0 turns it off
+answer-timeout: 60
+
+punishments:
+  # Off until you trust the checks on your server
+  enabled: false
+  # One line per step, written as "level: command". You can use {player}, {check} and {level}
+  combat:
+    - "50: kick {player} Unfair advantage"
+  movement:
+    - "50: kick {player} Unfair movement"
+  world:
+    - "50: kick {player} Unfair building"
+  packet:
+    - "20: kick {player} Invalid packets"
