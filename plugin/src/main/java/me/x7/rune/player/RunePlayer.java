@@ -81,17 +81,17 @@ public class RunePlayer implements RuneUser {
     public void onWorld(int entityId, String worldName) {
         this.entityId = entityId;
         playing = true;
-        transactions.onArrival(() -> enter(worldName));
-    }
-
-    private void enter(String name) {
-        if(name.equals(worldName)) {
+        if(worldName.equals(this.worldName)) {
             return;
         }
 
-        worldName = name;
+        this.worldName = worldName;
+        transactions.onPossible(entities::clear);
+        transactions.onArrival(this::enter);
+    }
+
+    private void enter() {
         world.clear();
-        entities.clear();
         setbacks.onWorldChange();
     }
 
@@ -201,6 +201,10 @@ public class RunePlayer implements RuneUser {
         ClientVersion version = user.getClientVersion();
 
         return version == null ? ClientVersion.UNKNOWN : version;
+    }
+
+    public boolean hasOldCombat() {
+        return getClient().isOlderThan(ClientVersion.V_1_9);
     }
 
     @Override

@@ -3,6 +3,7 @@ package me.x7.rune.packet;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
@@ -23,6 +24,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
+import me.x7.rune.entity.TrackedEntity;
 import me.x7.rune.player.Knockback;
 import me.x7.rune.player.RunePlayer;
 
@@ -33,6 +35,7 @@ import java.util.stream.IntStream;
 final class StatePackets {
 
     private static final int KEEP_ATTRIBUTES = 0x01;
+    private static final int NOTHING = -1;
 
     private StatePackets() {
     }
@@ -94,6 +97,7 @@ final class StatePackets {
     }
 
     private static void respawn(RunePlayer player, GameMode gameMode, boolean keepsAttributes) {
+        player.transactions().onPossible(() -> player.body().expectGameMode(gameMode));
         player.transactions().onArrival(() -> {
             player.body().onRespawn(gameMode, keepsAttributes);
             player.actions().onRespawn();
@@ -130,23 +134,37 @@ final class StatePackets {
 
     private static void onAttributes(RunePlayer player, PacketSendEvent event) {
         WrapperPlayServerUpdateAttributes packet = new WrapperPlayServerUpdateAttributes(event);
-        if(packet.getEntityId() == player.getEntityId()) {
-            player.transactions().onArrival(() -> packet.getProperties().forEach(player.body()::setAttribute));
+        if(packet.getEntityId() != player.getEntityId()) {
+            packet.getProperties().stream()
+                    .filter(property -> property.getAttribute() == Attributes.SCALE)
+                    .forEach(property -> EntityPackets.change(player, packet.getEntityId(), entity -> entity.expectScale(property.calcValue()), TrackedEntity::arriveScale));
+
+            return;
         }
+
+        player.transactions().onPossible(() -> packet.getProperties().forEach(player.body()::expectAttribute));
+        player.transactions().onArrival(() -> packet.getProperties().forEach(player.body()::setAttribute));
     }
 
     private static void onGameState(RunePlayer player, PacketSendEvent event) {
         WrapperPlayServerChangeGameState packet = new WrapperPlayServerChangeGameState(event);
         if(packet.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
             GameMode gameMode = GameMode.getById((int) packet.getValue());
+            player.transactions().onPossible(() -> player.body().expectGameMode(gameMode));
             player.transactions().onArrival(() -> player.body().setGameMode(gameMode));
         }
     }
 
     private static void onPassengers(RunePlayer player, PacketSendEvent event) {
         WrapperPlayServerSetPassengers packet = new WrapperPlayServerSetPassengers(event);
-        boolean isRiding = IntStream.of(packet.getPassengers()).anyMatch(id -> id == player.getEntityId());
-        player.transactions().onArrival(() -> setRiding(player, packet.getEntityId(), isRiding));
+        int vehicle = packet.getEntityId();
+        int[] passengers = packet.getPassengers();
+        boolean isRiding = IntStream.of(passengers).anyMatch(id -> id == player.getEntityId());
+        player.transactions().onPossible(() -> player.entities().seat(vehicle, passengers));
+        player.transactions().onArrival(() -> {
+            player.entities().unseat(vehicle, passengers);
+            setRiding(player, vehicle, isRiding);
+        });
     }
 
     private static void onAttach(RunePlayer player, PacketSendEvent event) {
@@ -156,8 +174,20 @@ final class StatePackets {
         }
 
         WrapperPlayServerAttachEntity packet = new WrapperPlayServerAttachEntity(event);
-        if(!packet.isLeash() && packet.getAttachedId() == player.getEntityId()) {
-            player.transactions().onArrival(() -> player.ride().mount(packet.getHoldingId()));
+        if(packet.isLeash()) {
+            return;
+        }
+
+        int passenger = packet.getAttachedId();
+        int vehicle = packet.getHoldingId();
+        boolean isLeaving = vehicle == NOTHING;
+        player.transactions().onPossible(() -> player.entities().seat(vehicle, isLeaving ? new int[0] : new int[] {passenger}));
+        if(isLeaving) {
+            player.transactions().onArrival(() -> player.entities().unseat(passenger));
+        }
+
+        if(passenger == player.getEntityId()) {
+            player.transactions().onArrival(() -> player.ride().mount(vehicle));
         }
     }
 

@@ -38,7 +38,7 @@ final class ClientPackets {
         handlers.put(PacketType.Play.Client.PLAYER_POSITION, ClientPackets::onFlying);
         handlers.put(PacketType.Play.Client.PLAYER_ROTATION, ClientPackets::onFlying);
         handlers.put(PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION, ClientPackets::onFlying);
-        handlers.put(PacketType.Play.Client.CLIENT_TICK_END, (player, event) -> endTick(player));
+        handlers.put(PacketType.Play.Client.CLIENT_TICK_END, (player, event) -> onTickEnd(player));
         handlers.put(PacketType.Play.Client.TELEPORT_CONFIRM, ClientPackets::onConfirm);
         handlers.put(PacketType.Play.Client.VEHICLE_MOVE, (player, event) -> {
             WrapperPlayClientVehicleMove packet = new WrapperPlayClientVehicleMove(event);
@@ -53,6 +53,7 @@ final class ClientPackets {
         handlers.put(PacketType.Play.Client.PLAYER_INPUT, (player, event) -> player.actions().setInput(new WrapperPlayClientPlayerInput(event)));
         handlers.put(PacketType.Play.Client.PLAYER_DIGGING, ClientPackets::onDig);
         handlers.put(PacketType.Play.Client.HELD_ITEM_CHANGE, (player, event) -> player.actions().setSlot(new WrapperPlayClientHeldItemChange(event).getSlot()));
+        handlers.put(PacketType.Play.Client.CLICK_WINDOW, (player, event) -> player.actions().onRearrange());
         handlers.put(PacketType.Play.Client.PLAYER_ABILITIES, (player, event) ->
                 player.body().setFlying(new WrapperPlayClientPlayerAbilities(event).isFlying()));
 
@@ -78,7 +79,7 @@ final class ClientPackets {
             event.setCancelled(true);
         }
 
-        if(move.isNormal() && !player.movement().sendsTickEnd()) {
+        if(player.movement().endsTick(move)) {
             endTick(player);
         }
     }
@@ -95,8 +96,16 @@ final class ClientPackets {
         player.eachCheck(check -> check.onMove(move));
     }
 
+    private static void onTickEnd(RunePlayer player) {
+        if(player.movement().sendsTickEnd()) {
+            endTick(player);
+        }
+    }
+
     private static void endTick(RunePlayer player) {
         player.movement().endTick();
+        player.entities().onTick();
+        player.body().onTick();
         player.eachCheck(Check::onTick);
     }
 

@@ -15,8 +15,11 @@ public class Movement {
     private Position position = Position.ZERO;
     private boolean hasCollided;
     private int tick;
+    private int duplicates;
     private int lastTeleport;
     private float teleportPitch;
+    private float lastTickYaw;
+    private boolean exact;
 
     Movement(RunePlayer player) {
         this.player = player;
@@ -59,6 +62,8 @@ public class Movement {
 
     private Move apply(Move move) {
         position = move.to;
+        exact = exact || move.hasPosition;
+        duplicates += move.kind == Move.Kind.DUPLICATE ? 1 : 0;
         if(move.kind == Move.Kind.TELEPORT) {
             lastTeleport = tick;
             teleportPitch = move.to.pitch;
@@ -69,6 +74,7 @@ public class Movement {
 
     void follow(Vector3d place) {
         position = new Position(place.x, place.y, place.z, position.yaw, position.pitch, false);
+        exact = false;
     }
 
     private boolean isUsable(Location place) {
@@ -99,11 +105,22 @@ public class Movement {
     }
 
     public boolean sendsEveryTick() {
-        return player.getClient().isOlderThan(ClientVersion.V_1_9) || sendsTickEnd();
+        return player.hasOldCombat() && hasOldServer() || sendsTickEnd();
+    }
+
+    private static boolean hasOldServer() {
+        return PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9);
+    }
+
+    public boolean endsTick(Move move) {
+        boolean isFiller = hasOldServer() && !player.hasOldCombat() && !move.hasPosition && !move.hasRotation;
+
+        return move.isNormal() && !sendsTickEnd() && !isFiller;
     }
 
     public void endTick() {
         tick++;
+        lastTickYaw = position.yaw;
     }
 
     public Teleports teleports() {
@@ -112,6 +129,14 @@ public class Movement {
 
     public Position getPosition() {
         return position;
+    }
+
+    public boolean isExact() {
+        return exact;
+    }
+
+    public float getLastTickYaw() {
+        return lastTickYaw;
     }
 
     public float getTeleportPitch() {
@@ -124,6 +149,10 @@ public class Movement {
 
     public int getTick() {
         return tick;
+    }
+
+    public int getPace() {
+        return tick + duplicates;
     }
 
     public int getTicksSinceTeleport() {

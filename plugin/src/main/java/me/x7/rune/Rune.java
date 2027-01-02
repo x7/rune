@@ -5,6 +5,8 @@ import me.x7.rune.check.CheckInfo;
 import me.x7.rune.check.CheckRegistry;
 import me.x7.rune.check.Check;
 import me.x7.rune.check.Punishments;
+import me.x7.rune.check.combat.HitBox;
+import me.x7.rune.check.combat.Reach;
 import me.x7.rune.check.packet.BadLook;
 import me.x7.rune.check.packet.BadPosition;
 import me.x7.rune.check.packet.BadSlot;
@@ -41,6 +43,8 @@ public class Rune {
         checks.register(BadPosition.INFO, BadPosition::new);
         checks.register(BadSlot.INFO, BadSlot::new);
         checks.register(SelfHit.INFO, SelfHit::new);
+        checks.register(Reach.INFO, Reach::new);
+        checks.register(HitBox.INFO, HitBox::new);
     }
 
     public int load() {

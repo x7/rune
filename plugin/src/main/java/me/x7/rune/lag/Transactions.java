@@ -70,6 +70,16 @@ public class Transactions {
         nextTasks.add(task);
     }
 
+    public void onPossible(Runnable task) {
+        Sent last = waiting.peekLast();
+        if(last == null) {
+            task.run();
+            return;
+        }
+
+        last.tasks.add(task);
+    }
+
     public void around(PacketSendEvent event, Runnable earliest, Runnable latest) {
         onArrival(earliest);
         send();

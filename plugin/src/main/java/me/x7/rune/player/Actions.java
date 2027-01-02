@@ -5,11 +5,19 @@ import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import me.x7.rune.entity.Flags;
 
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Set;
+
 public class Actions {
 
     private static final int SLOTS = 9;
+    private static final int SETTLE_TICKS = 100;
+
+    private static final Set<DiggingAction> MOVES_ITEMS = EnumSet.of(DiggingAction.SWAP_ITEM_WITH_OFFHAND, DiggingAction.DROP_ITEM, DiggingAction.DROP_ITEM_STACK);
 
     private final Movement movement;
+    private final Set<Integer> heldSlots = new HashSet<>();
     private boolean sprinting;
     private boolean sneaking;
     private boolean gliding;
@@ -18,6 +26,8 @@ public class Actions {
     private Vector3i digging;
     private WrapperPlayClientPlayerInput input;
     private int slot;
+    private int slotTick;
+    private int lastRearrange = -SETTLE_TICKS;
     private int lastSwing;
     private int lastAttack;
 
@@ -64,6 +74,11 @@ public class Actions {
 
         if(action == DiggingAction.RELEASE_USE_ITEM) {
             usingItem = false;
+            return;
+        }
+
+        if(MOVES_ITEMS.contains(action)) {
+            onRearrange();
         }
     }
 
@@ -76,7 +91,13 @@ public class Actions {
             return;
         }
 
+        if(slotTick != movement.getTick()) {
+            heldSlots.clear();
+        }
+
+        heldSlots.add(this.slot);
         usingItem = usingItem && slot == this.slot;
+        slotTick = movement.getTick();
         this.slot = slot;
     }
 
@@ -127,6 +148,25 @@ public class Actions {
 
     public int getSlot() {
         return slot;
+    }
+
+    public Set<Integer> getSlotsThisTick() {
+        Set<Integer> ret = new HashSet<>();
+        if(slotTick == movement.getTick()) {
+            ret.addAll(heldSlots);
+        }
+
+        ret.add(slot);
+
+        return ret;
+    }
+
+    public void onRearrange() {
+        lastRearrange = movement.getPace();
+    }
+
+    public boolean hasRearranged() {
+        return movement.getPace() - lastRearrange < SETTLE_TICKS;
     }
 
     public int getTicksSinceSwing() {

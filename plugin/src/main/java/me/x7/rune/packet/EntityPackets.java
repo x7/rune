@@ -6,13 +6,19 @@ import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
+import com.github.retrooper.packetevents.protocol.vector.positionpath.LinearPositionPath;
+import com.github.retrooper.packetevents.protocol.vector.positionpath.PositionPath;
+import com.github.retrooper.packetevents.protocol.vector.vecdelta.SteppedVecDelta;
+import com.github.retrooper.packetevents.protocol.vector.vecdelta.VecDelta;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityPositionSync;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMoveMinecart;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
@@ -24,9 +30,12 @@ import me.x7.rune.player.RunePlayer;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 final class EntityPackets {
 
@@ -52,16 +61,18 @@ final class EntityPackets {
 
         handlers.put(PacketType.Play.Server.ENTITY_RELATIVE_MOVE, (player, event) -> {
             WrapperPlayServerEntityRelativeMove packet = new WrapperPlayServerEntityRelativeMove(event);
-            change(player, packet.getEntityId(), entity -> entity.moveBy(packet.getDeltaX(), packet.getDeltaY(), packet.getDeltaZ()));
+            move(player, packet.getEntityId(), from -> pathFrom(from, packet.getDelta(), packet.getDeltaX(), packet.getDeltaY(), packet.getDeltaZ()));
         });
         handlers.put(PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION, (player, event) -> {
             WrapperPlayServerEntityRelativeMoveAndRotation packet = new WrapperPlayServerEntityRelativeMoveAndRotation(event);
-            change(player, packet.getEntityId(), entity -> entity.moveBy(packet.getDeltaX(), packet.getDeltaY(), packet.getDeltaZ()));
+            move(player, packet.getEntityId(), from -> pathFrom(from, packet.getDelta(), packet.getDeltaX(), packet.getDeltaY(), packet.getDeltaZ()));
         });
+        handlers.put(PacketType.Play.Server.ENTITY_ROTATION, (player, event) ->
+                move(player, new WrapperPlayServerEntityRotation(event).getEntityId(), LinearPositionPath::new));
         handlers.put(PacketType.Play.Server.ENTITY_TELEPORT, EntityPackets::onTeleport);
         handlers.put(PacketType.Play.Server.ENTITY_POSITION_SYNC, (player, event) -> {
             WrapperPlayServerEntityPositionSync packet = new WrapperPlayServerEntityPositionSync(event);
-            change(player, packet.getId(), entity -> entity.moveTo(packet.getPosition().getEndPosition()));
+            move(player, packet.getId(), from -> packet.getPosition());
         });
         handlers.put(PacketType.Play.Server.MOVE_MINECART, EntityPackets::onMinecart);
         handlers.put(PacketType.Play.Server.ENTITY_METADATA, (player, event) -> {
@@ -71,7 +82,26 @@ final class EntityPackets {
     }
 
     private static void spawn(RunePlayer player, int id, UUID uuid, EntityType type, Vector3d position) {
-        player.transactions().onArrival(() -> player.entities().add(new TrackedEntity(id, uuid, type, position)));
+        boolean followsPaths = player.getClient().isNewerThanOrEquals(ClientVersion.V_26_3);
+        boolean hidesTicks = !player.movement().sendsEveryTick();
+        player.transactions().onPossible(() -> player.entities().add(new TrackedEntity(id, uuid, type, position, followsPaths, hidesTicks)));
+    }
+
+    private static void move(RunePlayer player, int id, Function<Vector3d, PositionPath> path) {
+        change(player, id, entity -> entity.expect(path), TrackedEntity::arrive);
+    }
+
+    static void change(RunePlayer player, int id, Consumer<TrackedEntity> possible, Consumer<TrackedEntity> arrived) {
+        AtomicReference<TrackedEntity> changed = new AtomicReference<>();
+        player.transactions().onPossible(() -> player.entities().with(id, entity -> {
+            changed.set(entity);
+            possible.accept(entity);
+        }));
+        player.transactions().onArrival(() -> Optional.ofNullable(changed.get()).ifPresent(arrived));
+    }
+
+    private static PositionPath pathFrom(Vector3d from, VecDelta delta, double x, double y, double z) {
+        return delta instanceof SteppedVecDelta ? delta.applyAsPath(from) : new LinearPositionPath(TrackedEntity.add(from, x, y, z));
     }
 
     private static void change(RunePlayer player, int id, Consumer<TrackedEntity> task) {
@@ -79,34 +109,32 @@ final class EntityPackets {
     }
 
     private static void onDestroy(RunePlayer player, PacketSendEvent event) {
-        int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
-        player.transactions().onArrival(() -> {
-            for(int id : ids) {
-                player.entities().remove(id);
+        for(int id : new WrapperPlayServerDestroyEntities(event).getEntityIds()) {
+            AtomicReference<TrackedEntity> destroyed = new AtomicReference<>();
+            player.transactions().onPossible(() -> destroyed.set(player.entities().get(id)));
+            player.transactions().onArrival(() -> {
+                player.entities().remove(id, destroyed.get());
                 player.ride().leave(id);
-            }
-        });
+            });
+        }
     }
 
     private static void onTeleport(RunePlayer player, PacketSendEvent event) {
         WrapperPlayServerEntityTeleport packet = new WrapperPlayServerEntityTeleport(event);
         Vector3d target = packet.getPosition();
         RelativeFlag flags = packet.getRelativeFlags() == null ? RelativeFlag.NONE : packet.getRelativeFlags();
-        change(player, packet.getEntityId(), entity -> {
-            Vector3d from = entity.getPosition();
-            entity.moveTo(new Vector3d(
-                    target.x + (flags.has(RelativeFlag.X) ? from.x : 0),
-                    target.y + (flags.has(RelativeFlag.Y) ? from.y : 0),
-                    target.z + (flags.has(RelativeFlag.Z) ? from.z : 0)
-            ));
-        });
+        move(player, packet.getEntityId(), from -> new LinearPositionPath(new Vector3d(
+                target.x + (flags.has(RelativeFlag.X) ? from.x : 0),
+                target.y + (flags.has(RelativeFlag.Y) ? from.y : 0),
+                target.z + (flags.has(RelativeFlag.Z) ? from.z : 0)
+        )));
     }
 
     private static void onMinecart(RunePlayer player, PacketSendEvent event) {
         WrapperPlayServerMoveMinecart packet = new WrapperPlayServerMoveMinecart(event);
         List<WrapperPlayServerMoveMinecart.MinecartStep> steps = packet.getLerpSteps();
         if(!steps.isEmpty()) {
-            change(player, packet.getEntityId(), entity -> entity.moveTo(steps.get(steps.size() - 1).getPosition()));
+            move(player, packet.getEntityId(), from -> new LinearPositionPath(steps.get(steps.size() - 1).getPosition()));
         }
     }
 
